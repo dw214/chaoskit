@@ -34,7 +34,8 @@ class ChaosSelector(BaseModel):
             )
 
         if not (
-            self.label_selectors
+            self.namespaces
+            or self.label_selectors
             or self.pods
             or self.field_selectors
             or self.annotation_selectors
@@ -44,7 +45,7 @@ class ChaosSelector(BaseModel):
         ):
             raise AmbiguousSelectorError(
                 "At least one selection method must be specified: "
-                "label_selectors, pods, field_selectors, annotation_selectors, "
+                "namespaces, label_selectors, pods, field_selectors, annotation_selectors, "
                 "node_selectors, pod_phase_selectors, or expression_selectors"
             )
 

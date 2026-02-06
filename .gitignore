@@ -28,6 +28,7 @@ venv/
 ENV/
 env/
 .venv
+.python-version
 
 # IDEs
 .vscode/
@@ -36,6 +37,7 @@ env/
 *.swo
 *~
 .DS_Store
+Thumbs.db
 
 # Testing
 .pytest_cache/
@@ -43,6 +45,8 @@ env/
 .coverage.*
 htmlcov/
 .tox/
+.nox/
+.hypothesis/
 .mypy_cache/
 .dmypy.json
 dmypy.json
@@ -53,6 +57,21 @@ dmypy.json
 
 # Logs
 *.log
+
+# Env and secrets
+.env
+.env.*
+.pypirc
+*.pem
+*.key
+*.crt
+id_rsa
+id_ed25519
+
+# Notebooks and local caches
+.ipynb_checkpoints/
+.cache/
+pip-wheel-metadata/
 
 # Temporary/generated documentation files
 *.resolved

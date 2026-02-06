@@ -8,7 +8,7 @@ version = "0.1.1"
 description = "Enterprise-grade Python SDK for Chaos Mesh automation"
 readme = "README.md"
 requires-python = ">=3.8"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
 authors = [
     {name = "Chaos Mesh SDK Contributors"}
 ]
@@ -16,7 +16,6 @@ keywords = ["chaos-mesh", "chaos-engineering", "kubernetes", "testing", "fault-i
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
