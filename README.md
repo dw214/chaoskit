@@ -1,10 +1,12 @@
-# Chaos Kit Python SDK
+# Chaos SDK for Chaos Mesh
 
 [![Python Version](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![Chaos Mesh](https://img.shields.io/badge/chaos--mesh-2.0+-green.svg)](https://chaos-mesh.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 A Python SDK for [Chaos Mesh](https://chaos-mesh.org/) with type safety, auto-cleanup, and pytest integration.
+
+Package on PyPI: `chaos-sdk`
 
 ## Features
 
@@ -22,8 +24,14 @@ A Python SDK for [Chaos Mesh](https://chaos-mesh.org/) with type safety, auto-cl
 ## Installation
 
 ```bash
-pip install chaoskit
+pip install chaos-sdk
 ```
+
+## Documentation
+
+- Development guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Open-source repository hygiene: [`docs/OPEN_SOURCE_CLEANUP.md`](docs/OPEN_SOURCE_CLEANUP.md)
+- Release process: [`docs/RELEASING.md`](docs/RELEASING.md)
 
 ## Quick Start
 
@@ -129,6 +137,45 @@ NetworkChaos.create_bandwidth(
 )
 ```
 
+## HTTPChaos
+
+```python
+from chaos_sdk import (
+    HTTPChaos,
+    HTTPChaosTarget,
+    HTTPReplaceActions,
+    ChaosSelector,
+)
+
+selector = ChaosSelector.from_labels({"app": "gateway"}, namespaces=["default"])
+
+# Abort requests on port 8080
+HTTPChaos.create_abort(
+    selector=selector,
+    target=HTTPChaosTarget.REQUEST,
+    port=8080,
+    duration="30s",
+)
+
+# Delay requests
+HTTPChaos.create_delay(
+    selector=selector,
+    target=HTTPChaosTarget.REQUEST,
+    port=8080,
+    delay="500ms",
+    duration="1m",
+)
+
+# Replace response status code/body
+HTTPChaos.create_replace(
+    selector=selector,
+    target=HTTPChaosTarget.RESPONSE,
+    port=8080,
+    replace=HTTPReplaceActions(code=503, body="Service temporarily unavailable"),
+    duration="30s",
+)
+```
+
 ## Pytest Integration
 
 ```python
@@ -187,6 +234,7 @@ See [`examples/`](examples/) for complete examples:
 ```bash
 python examples/pod_kill_example.py
 python examples/network_delay_example.py
+python examples/http_abort_example.py
 pytest examples/pytest_integration.py -v
 ```
 

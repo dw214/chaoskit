@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 
 class Colors:
@@ -31,17 +31,17 @@ def print_step(step: int, total: int, message: str) -> None:
 
 def print_success(message: str) -> None:
     """Print a success message"""
-    print(f"{Colors.GREEN}✓ {message}{Colors.RESET}")
+    print(f"{Colors.GREEN}[OK] {message}{Colors.RESET}")
 
 
 def print_warning(message: str) -> None:
     """Print a warning message"""
-    print(f"{Colors.YELLOW}⚠ {message}{Colors.RESET}")
+    print(f"{Colors.YELLOW}[WARN] {message}{Colors.RESET}")
 
 
 def print_error(message: str) -> None:
     """Print an error message"""
-    print(f"{Colors.RED}✗ {message}{Colors.RESET}")
+    print(f"{Colors.RED}[ERROR] {message}{Colors.RESET}")
 
 
 def print_info(message: str) -> None:
@@ -50,7 +50,7 @@ def print_info(message: str) -> None:
 
 
 def run_command(
-    cmd: list[str],
+    cmd: List[str],
     check: bool = True,
     capture_output: bool = False,
     cwd: Optional[Path] = None
@@ -236,10 +236,10 @@ def upload_to_testpypi(project_root: Path, version: str) -> None:
     print_info("To install from TestPyPI:")
     print(f"  pip install --index-url https://test.pypi.org/simple/ \\")
     print(f"              --extra-index-url https://pypi.org/simple/ \\")
-    print(f"              chaoskit=={version}")
+    print(f"              chaos-sdk=={version}")
     print()
     print_info("View on TestPyPI:")
-    print(f"  https://test.pypi.org/project/chaoskit/{version}/")
+    print(f"  https://test.pypi.org/project/chaos-sdk/{version}/")
     print()
 
 
@@ -266,17 +266,17 @@ def upload_to_pypi(project_root: Path, version: str) -> None:
     print_success("Successfully uploaded to PyPI!")
     print()
     print_info("To install:")
-    print(f"  pip install chaoskit=={version}")
+    print(f"  pip install chaos-sdk=={version}")
     print()
     print_info("View on PyPI:")
-    print(f"  https://pypi.org/project/chaoskit/{version}/")
+    print(f"  https://pypi.org/project/chaos-sdk/{version}/")
     print()
 
 
 def verify_package(version: str) -> None:
     """Display package verification info"""
     print_step(7, 9, "Verification")
-    print(f"Package name: chaoskit")
+    print(f"Package name: chaos-sdk")
     print(f"Version: {version}")
     print()
 
@@ -325,9 +325,9 @@ def print_next_steps(mode: str, version: str, auto_tag: bool) -> None:
     if mode == 'test':
         print(f"   pip install --index-url https://test.pypi.org/simple/ \\")
         print(f"               --extra-index-url https://pypi.org/simple/ \\")
-        print(f"               chaoskit=={version}")
+        print(f"               chaos-sdk=={version}")
     else:
-        print(f"   pip install chaoskit=={version}")
+        print(f"   pip install chaos-sdk=={version}")
     
     print("2. Verify imports: python -c 'import chaos_sdk; print(chaos_sdk.__version__)'")
     print("3. Update CHANGELOG.md if not already done")

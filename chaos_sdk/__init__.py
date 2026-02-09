@@ -31,6 +31,14 @@ from chaos_sdk.experiments.network_chaos import (
     NetworkBandwidthParams,
     NetworkReorderParams,
 )
+from chaos_sdk.experiments.http_chaos import (
+    HTTPChaos,
+    HTTPChaosTarget,
+    HTTPReplaceActions,
+    HTTPPatchActions,
+    HTTPPatchBodyAction,
+    HTTPChaosTLS,
+)
 
 __version__ = "0.1.1"
 __all__ = [
@@ -62,4 +70,10 @@ __all__ = [
     "NetworkPartitionParams",
     "NetworkBandwidthParams",
     "NetworkReorderParams",
+    "HTTPChaos",
+    "HTTPChaosTarget",
+    "HTTPReplaceActions",
+    "HTTPPatchActions",
+    "HTTPPatchBodyAction",
+    "HTTPChaosTLS",
 ]

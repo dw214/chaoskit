@@ -24,21 +24,30 @@ class PodChaos(BaseChaos):
     remote_cluster: Optional[str] = Field(default=None)
 
     @model_validator(mode='after')
-    def validate_container_kill(self) -> "PodChaos":
-        if self.action == PodChaosAction.CONTAINER_KILL and not self.container_names:
-            raise ValueError(
-                "container-kill requires container_names, e.g.: "
-                "container_names=['nginx', 'sidecar']"
-            )
+    def validate_action_params(self) -> "PodChaos":
+        if self.action == PodChaosAction.CONTAINER_KILL:
+            if not self.container_names:
+                raise ValueError(
+                    "container-kill requires container_names, e.g.: "
+                    "container_names=['nginx', 'sidecar']"
+                )
+            if any(not name or not name.strip() for name in self.container_names):
+                raise ValueError("container_names must not contain empty container names")
+        elif self.container_names is not None:
+            raise ValueError("container_names is only valid when action='container-kill'")
+
+        if self.action != PodChaosAction.POD_KILL and self.grace_period is not None:
+            raise ValueError("grace_period is only valid when action='pod-kill'")
+
         return self
 
     def _build_action_spec(self) -> Dict[str, Any]:
         spec = {"action": self.action.value}
 
-        if self.container_names:
+        if self.action == PodChaosAction.CONTAINER_KILL and self.container_names:
             spec["containerNames"] = self.container_names
 
-        if self.grace_period is not None:
+        if self.action == PodChaosAction.POD_KILL and self.grace_period is not None:
             spec["gracePeriod"] = self.grace_period
 
         if self.scheduler is not None:
