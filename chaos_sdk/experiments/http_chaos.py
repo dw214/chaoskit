@@ -212,9 +212,9 @@ class HTTPChaos(BaseChaos):
         if self.code is not None:
             spec["code"] = self.code
         if self.request_headers is not None:
-            spec["request_headers"] = self.request_headers
+            spec["requestHeaders"] = self.request_headers
         if self.response_headers is not None:
-            spec["response_headers"] = self.response_headers
+            spec["responseHeaders"] = self.response_headers
 
         if self.abort is True:
             spec["abort"] = True
