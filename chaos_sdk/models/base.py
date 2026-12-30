@@ -1,143 +1,115 @@
-"""Abstract base class for all Chaos Mesh experiments."""
+"""Shared validation and CRD rendering for all Chaos Mesh experiments."""
 
-import logging
+import re
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional
+from typing import Any, ClassVar, Dict, Optional
 
-from pydantic import BaseModel, model_validator, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from chaos_sdk.models.selector import ChaosSelector
+from chaos_sdk.config import ChaosSettings, config
 from chaos_sdk.models.enums import ChaosMode
-from chaos_sdk.config import config
-from chaos_sdk.utils import generate_unique_name
+from chaos_sdk.models.names import NamespaceName, ResourceName
+from chaos_sdk.models.selector import ChaosSelector
+from chaos_sdk.utils import generate_unique_name, parse_duration
 
-logger = logging.getLogger(__name__)
+
+def validate_mode_value(mode: ChaosMode, value: Optional[str]) -> None:
+    """Validate a source or target selector using the Chaos Mesh webhook's integer rules."""
+    if mode in (ChaosMode.ONE, ChaosMode.ALL):
+        if value:
+            raise ValueError(
+                f"Mode '{mode.value}' ignores 'value'. Omit it or select a fixed mode."
+            )
+        return
+
+    # Go's strconv.Atoi rejects decimal points, whitespace, Unicode digits and underscores.
+    if not value or not re.fullmatch(r"\+?[0-9]+", value) or not 0 < int(value) < 2**63:
+        raise ValueError(f"Mode '{mode.value}' requires a positive integer string for 'value'")
+    if mode != ChaosMode.FIXED and int(value) > 100:
+        raise ValueError(f"Mode '{mode.value}' requires a percentage between 1 and 100")
 
 
 class BaseChaos(BaseModel, ABC):
-    """
-    Abstract base class for all chaos experiments.
-    
-    Implements Template Method pattern for CRD generation.
-    """
+    """Experiment template. Subclasses contribute only their action-specific spec."""
 
-    name: Optional[str] = None
-    namespace: str = "default"
+    model_config = ConfigDict(
+        extra="forbid", revalidate_instances="always", validate_assignment=True
+    )
+
+    kind: ClassVar[str] = ""
+    name: ResourceName = Field(default=None, validate_default=True)
+    namespace: NamespaceName = "default"
     selector: ChaosSelector
     mode: ChaosMode = ChaosMode.ONE
     value: Optional[str] = None
     duration: Optional[str] = None
+    remote_cluster: Optional[ResourceName] = None
 
-    class Config:
-        arbitrary_types_allowed = True
-        use_enum_values = False
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # Direct SDK extensions historically used their class name as the CRD kind.
+        if not cls.kind:
+            cls.kind = cls.__name__
 
-    @field_validator('duration')
+    @field_validator("name", mode="before")
     @classmethod
-    def validate_duration_format(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return v
+    def generate_name_if_missing(cls, value: Optional[str]) -> str:
+        return generate_unique_name(cls.kind.lower()) if value is None else value
 
-        import re
-        if not re.match(r'^\d+[smh]$', v):
-            raise ValueError(f"Invalid duration: '{v}'. Use format like '30s', '5m', '2h'")
-        return v
+    @field_validator("duration")
+    @classmethod
+    def validate_duration_format(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and parse_duration(value) <= 0:
+            raise ValueError("Experiment duration must be positive")
+        return value
 
-    @model_validator(mode='after')
-    def validate_mode_value(self) -> "BaseChaos":
-        modes_requiring_value = {
-            ChaosMode.FIXED,
-            ChaosMode.FIXED_PERCENT,
-            ChaosMode.RANDOM_MAX_PERCENT,
-        }
-
-        if self.mode in modes_requiring_value and not self.value:
-            raise ValueError(
-                f"Mode '{self.mode.value}' requires 'value' parameter. "
-                f"For example: value='2' for fixed count or value='50' for percentage."
-            )
-
-        percentage_modes = {ChaosMode.FIXED_PERCENT, ChaosMode.RANDOM_MAX_PERCENT}
-
-        if self.mode in percentage_modes and self.value:
-            try:
-                percentage = float(self.value)
-                if not 0 <= percentage <= 100:
-                    raise ValueError(
-                        f"Invalid value '{self.value}' for mode '{self.mode.value}'. "
-                        f"Percentage must be between 0 and 100."
-                    )
-            except (ValueError, TypeError) as e:
-                if "could not convert" in str(e) or "invalid literal" in str(e):
-                    raise ValueError(
-                        f"Invalid value '{self.value}' for mode '{self.mode.value}'. "
-                        f"Expected a numeric percentage (0-100), e.g., '50' or '25.5'"
-                    )
-                raise
-
-        if self.mode == ChaosMode.FIXED and self.value:
-            try:
-                count = int(self.value)
-                if count <= 0:
-                    raise ValueError(
-                        f"Invalid value '{self.value}' for mode 'fixed'. "
-                        f"Count must be a positive integer, e.g., '1', '2', '5'"
-                    )
-            except (ValueError, TypeError) as e:
-                if "invalid literal" in str(e):
-                    raise ValueError(
-                        f"Invalid value '{self.value}' for mode 'fixed'. "
-                        f"Expected a positive integer, e.g., '1', '2', '5'"
-                    )
-                raise
-
-        return self
-
-    @model_validator(mode='after')
-    def generate_name_if_missing(self) -> "BaseChaos":
-        if self.name is None:
-            kind = self.__class__.__name__
-            kind_lower = kind.lower()
-            self.name = generate_unique_name(kind_lower)
-            logger.debug(f"Auto-generated experiment name: {self.name}")
-
+    @model_validator(mode="after")
+    def validate_selection(self) -> "BaseChaos":
+        validate_mode_value(self.mode, self.value)
         return self
 
     @abstractmethod
     def _build_action_spec(self) -> Dict[str, Any]:
-        """Build action-specific spec fields (subclasses must implement)."""
-        pass
+        """Build action-specific spec fields."""
 
-    def to_crd(self) -> Dict[str, Any]:
-        """Build complete Chaos Mesh CRD definition."""
-        kind = self.__class__.__name__
+    @staticmethod
+    def admission_requirements(spec: Dict[str, Any]) -> Dict[str, Any]:
+        """Fields that must survive server defaulting before a live create is safe."""
+        return {}
 
-        spec = {
-            "selector": self.selector.to_crd_dict(),
-            "mode": self.mode.value,
+    @staticmethod
+    def injection_error(spec: Dict[str, Any], status: Dict[str, Any]) -> Optional[str]:
+        """Detect a failed action even if the common status says AllInjected."""
+        return None
+
+    def to_crd(self, *, settings: Optional[ChaosSettings] = None) -> Dict[str, Any]:
+        """Render a validated snapshot, including edits made inside mutable fields."""
+        current = type(self).model_validate(self)
+        settings = settings or config.snapshot()
+        spec: Dict[str, Any] = {
+            "selector": current.selector.to_crd_dict(),
+            "mode": current.mode.value,
         }
+        if current.value is not None:
+            spec["value"] = current.value
+        if current.duration is not None:
+            spec["duration"] = current.duration
+        if current.remote_cluster is not None:
+            spec["remoteCluster"] = current.remote_cluster
+        action = current._build_action_spec()
+        conflicts = action.keys() & {"selector", "mode", "value", "duration", "remoteCluster"}
+        if conflicts:
+            raise ValueError(
+                f"Action cannot override common fields: {', '.join(sorted(conflicts))}"
+            )
+        spec.update(action)
 
-        if self.value is not None:
-            spec["value"] = self.value
-
-        if self.duration is not None:
-            spec["duration"] = self.duration
-
-        spec.update(self._build_action_spec())
-
-        crd = {
-            "apiVersion": f"{config.api_group}/{config.api_version}",
-            "kind": kind,
-            "metadata": {
-                "name": self.name,
-                "namespace": self.namespace,
-            },
+        return {
+            "apiVersion": f"{settings.api_group}/{settings.api_version}",
+            "kind": current.kind,
+            "metadata": {"name": current.name, "namespace": current.namespace},
             "spec": spec,
         }
 
-        logger.debug(f"Built CRD for {kind}/{self.name}")
-        return crd
-
     def __str__(self) -> str:
-        kind = self.__class__.__name__
-        return f"{kind}(name={self.name}, selector={self.selector}, mode={self.mode.value})"
+        return f"{self.kind}(name={self.name}, selector={self.selector}, mode={self.mode.value})"

@@ -1,79 +1,133 @@
-"""
-Chaos Mesh SDK - Enterprise-grade Python SDK for Chaos Mesh automation.
+"""Typed Chaos Mesh experiments and Kubernetes lifecycle management."""
 
-This SDK provides type-safe, user-friendly interfaces for creating and managing
-Chaos Mesh experiments in Kubernetes clusters, with automatic cleanup and
-synchronous wait mechanisms for integration with automated testing frameworks.
-"""
-
-from chaos_sdk.config import ChaosConfig
+from chaos_sdk.client import ChaosClient
+from chaos_sdk.config import ChaosConfig, ChaosSettings
 from chaos_sdk.controller import ChaosController
-from chaos_sdk.manager import ChaosManager
 from chaos_sdk.exceptions import (
-    ChaosMeshSDKError,
-    ChaosMeshConnectionError,
-    ExperimentAlreadyExistsError,
-    ChaosResourceNotFoundError,
     AmbiguousSelectorError,
+    ChaosMeshConnectionError,
+    ChaosMeshSDKError,
+    ChaosResourceNotFoundError,
+    CleanupError,
+    ExperimentAlreadyExistsError,
+    ExperimentCreateUncertainError,
+    ExperimentFailedError,
+    ExperimentReplacedError,
     ExperimentTimeoutError,
     ValidationError,
 )
-from chaos_sdk.models.selector import ChaosSelector
-from chaos_sdk.models.enums import ChaosMode, PodChaosAction, NetworkChaosAction
-from chaos_sdk.experiments.pod_chaos import PodChaos
-from chaos_sdk.experiments.network_chaos import (
-    NetworkChaos,
-    NetworkDelayParams,
-    NetworkLossParams,
-    NetworkDuplicateParams,
-    NetworkCorruptParams,
-    NetworkPartitionParams,
-    NetworkBandwidthParams,
-    NetworkReorderParams,
-)
-from chaos_sdk.experiments.http_chaos import (
+from chaos_sdk.experiments import (
+    SUPPORTED_KINDS,
+    BlockChaos,
+    BlockChaosAction,
+    BlockDelayParams,
+    ClockID,
+    CPUStressor,
+    DNSChaos,
+    DNSChaosAction,
     HTTPChaos,
     HTTPChaosTarget,
-    HTTPReplaceActions,
+    HTTPChaosTLS,
     HTTPPatchActions,
     HTTPPatchBodyAction,
-    HTTPChaosTLS,
+    HTTPReplaceActions,
+    IOAttrOverride,
+    IOChaos,
+    IOChaosAction,
+    IOFileType,
+    IOFilling,
+    IOMethod,
+    IOMistake,
+    IOTimespec,
+    JVMChaos,
+    JVMChaosAction,
+    MemoryStressor,
+    NetworkBandwidthParams,
+    NetworkChaos,
+    NetworkCorruptParams,
+    NetworkDelayParams,
+    NetworkDuplicateParams,
+    NetworkLossParams,
+    NetworkPartitionParams,
+    NetworkRateParams,
+    NetworkReorderParams,
+    PodChaos,
+    StressChaos,
+    Stressors,
+    TimeChaos,
+)
+from chaos_sdk.manager import ChaosManager, ExperimentRef
+from chaos_sdk.models import (
+    BaseChaos,
+    ChaosMode,
+    ChaosSelector,
+    NetworkChaosAction,
+    NetworkDirection,
+    PodChaosAction,
 )
 
-__version__ = "0.1.1"
+__version__ = "0.2.0.dev2"
+
 __all__ = [
-    # Configuration
+    "SUPPORTED_KINDS",
+    "BlockChaos",
+    "BlockChaosAction",
+    "BlockDelayParams",
+    "DNSChaos",
+    "DNSChaosAction",
+    "IOAttrOverride",
+    "IOChaos",
+    "IOChaosAction",
+    "IOFileType",
+    "IOFilling",
+    "IOMethod",
+    "IOMistake",
+    "IOTimespec",
+    "JVMChaos",
+    "JVMChaosAction",
+    "CPUStressor",
+    "MemoryStressor",
+    "StressChaos",
+    "Stressors",
+    "ClockID",
+    "TimeChaos",
+    "AmbiguousSelectorError",
+    "BaseChaos",
+    "ChaosClient",
     "ChaosConfig",
-    # Controller
     "ChaosController",
     "ChaosManager",
-    # Exceptions
-    "ChaosMeshSDKError",
     "ChaosMeshConnectionError",
-    "ExperimentAlreadyExistsError",
-    "ChaosResourceNotFoundError",
-    "AmbiguousSelectorError",
-    "ExperimentTimeoutError",
-    "ValidationError",
-    # Models
-    "ChaosSelector",
+    "ChaosMeshSDKError",
     "ChaosMode",
-    "PodChaosAction",
-    "NetworkChaosAction",
-    # Experiments
-    "PodChaos",
-    "NetworkChaos",
-    "NetworkDelayParams",
-    "NetworkLossParams",
-    "NetworkDuplicateParams",
-    "NetworkCorruptParams",
-    "NetworkPartitionParams",
-    "NetworkBandwidthParams",
-    "NetworkReorderParams",
+    "ChaosResourceNotFoundError",
+    "ChaosSelector",
+    "ChaosSettings",
+    "CleanupError",
+    "ExperimentAlreadyExistsError",
+    "ExperimentCreateUncertainError",
+    "ExperimentFailedError",
+    "ExperimentRef",
+    "ExperimentReplacedError",
+    "ExperimentTimeoutError",
     "HTTPChaos",
+    "HTTPChaosTLS",
     "HTTPChaosTarget",
-    "HTTPReplaceActions",
     "HTTPPatchActions",
     "HTTPPatchBodyAction",
-    "HTTPChaosTLS",
+    "HTTPReplaceActions",
+    "NetworkBandwidthParams",
+    "NetworkChaos",
+    "NetworkChaosAction",
+    "NetworkCorruptParams",
+    "NetworkDelayParams",
+    "NetworkDirection",
+    "NetworkDuplicateParams",
+    "NetworkLossParams",
+    "NetworkPartitionParams",
+    "NetworkRateParams",
+    "NetworkReorderParams",
+    "PodChaos",
+    "PodChaosAction",
+    "ValidationError",
 ]
