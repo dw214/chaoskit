@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["flit_core>=3.11,<4"]
+build-backend = "flit_core.buildapi"
 
 [project]
 name = "chaos-sdk"
-version = "0.1.1"
-description = "Enterprise-grade Python SDK for Chaos Mesh automation"
+dynamic = ["version"]
+description = "Typed Python experiments and Kubernetes lifecycle management for Chaos Mesh"
 readme = "README.md"
 requires-python = ">=3.8"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
     {name = "Chaos Mesh SDK Contributors"}
 ]
@@ -22,25 +23,32 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Testing",
     "Topic :: System :: Distributed Computing",
 ]
 
 dependencies = [
     "kubernetes>=28.0.0",
-    "pydantic>=2.0.0",
-    "tenacity>=8.0.0",
-    "typing-extensions>=4.0.0",
+    "pydantic>=2.0.0,<3",
+    "typing-extensions>=4.6.1",
+    "urllib3>=1.26",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "pytest-mock>=3.10.0",
+    "jsonschema>=4.17",
+    "packaging>=21",
+    "PyYAML>=6",
     "black>=23.0.0",
-    "ruff>=0.1.0",
-    "mypy>=1.0.0",
+    "ruff>=0.3.0",
+    "mypy>=1.8,<1.15",
+    "build>=1",
+    "flit_core>=3.11,<4",
+    "twine>=5",
 ]
 
 [project.urls]
@@ -49,12 +57,8 @@ Documentation = "https://github.com/dw214/chaoskit#readme"
 Repository = "https://github.com/dw214/chaoskit"
 Issues = "https://github.com/dw214/chaoskit/issues"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["chaos_sdk*"]
-
-[tool.setuptools.package-data]
-chaos_sdk = ["py.typed"]
+[tool.flit.sdist]
+include = ["CHANGELOG.md", "CONTRIBUTING.md", "docs/*.md", "docs/faults-2.8.csv", "examples/*.py", "scripts/*.py", "tests/**/*.py"]
 
 [tool.black]
 line-length = 100
@@ -64,8 +68,23 @@ target-version = ['py38', 'py39', 'py310', 'py311']
 line-length = 100
 target-version = "py38"
 
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "C901"]
+
 [tool.mypy]
-python_version = "3.8"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = true
+strict = true
+# Authentication and close() lack annotations even in typed Kubernetes distributions.
+untyped_calls_exclude = ["kubernetes"]
+
+[[tool.mypy.overrides]]
+module = ["kubernetes.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["live: explicitly enabled tests on a disposable Chaos Mesh cluster"]
+
+[tool.coverage.run]
+branch = true
+source = ["chaos_sdk"]

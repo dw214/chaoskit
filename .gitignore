@@ -76,6 +76,9 @@ pip-wheel-metadata/
 # Temporary/generated documentation files
 *.resolved
 
+# Local validation reports can contain private workload and cluster details.
+/reports/
+
 # Kubeconfig (don't commit credentials)
 kubeconfig
 *.kubeconfig

@@ -1,25 +1,10 @@
-"""HTTPChaos abort example."""
+"""Abort requests to port 8080. Run without arguments to preview the resource."""
 
-from chaos_sdk import ChaosController, ChaosSelector, HTTPChaos, HTTPChaosTarget
+from functools import partial
 
-
-def main() -> None:
-    selector = ChaosSelector.from_labels(
-        labels={"app": "gateway"},
-        namespaces=["default"],
-    )
-
-    chaos = HTTPChaos.create_abort(
-        selector=selector,
-        target=HTTPChaosTarget.REQUEST,
-        port=8080,
-        duration="30s",
-    )
-
-    with ChaosController() as controller:
-        controller.inject(chaos, wait=True)
-        print(f"Injected HTTPChaos: {chaos.name}")
-
+from chaos_sdk import HTTPChaos, HTTPChaosTarget
 
 if __name__ == "__main__":
-    main()
+    from _demo import run
+
+    run(partial(HTTPChaos.create_abort, target=HTTPChaosTarget.REQUEST, port=8080, duration="30s"))

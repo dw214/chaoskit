@@ -1,243 +1,221 @@
 # Chaos SDK for Chaos Mesh
 
-[![Python Version](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![Chaos Mesh](https://img.shields.io/badge/chaos--mesh-2.0+-green.svg)](https://chaos-mesh.org/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+`chaos-sdk` provides typed Python models for nine Chaos Mesh experiment kinds,
+a Kubernetes client and a context manager for use in tests. The import name is
+`chaos_sdk`. Python 3.8+ is supported. Use a maintained Python release for new runners.
 
-A Python SDK for [Chaos Mesh](https://chaos-mesh.org/) with type safety, auto-cleanup, and pytest integration.
+## Install
 
-Package on PyPI: `chaos-sdk`
-
-## Features
-
-- **Type-Safe**: Pydantic models with comprehensive validation
-- **Auto-Cleanup**: Context manager ensures no orphaned experiments
-- **Synchronous Wait**: Bridge Kubernetes async with test scripts
-- **Smart Retry**: Exponential backoff for transient failures
-
-## Requirements
-
-- Python 3.8+
-- Kubernetes cluster with [Chaos Mesh](https://chaos-mesh.org/docs/quick-start/) installed
-- Valid kubeconfig or in-cluster credentials
-
-## Installation
+From this checkout, install the development version in a dedicated environment.
 
 ```bash
-pip install chaos-sdk
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
 ```
 
-## Documentation
+For a released version, use `python -m pip install chaos-sdk`. The examples below
+describe the checkout. See the [migration notes](docs/MIGRATION.md) before upgrading a runner.
+The [fault inventory](docs/FAULTS.zh-CN.md) and [CSV catalog](docs/faults-2.8.csv)
+distinguish typed SDK experiments from the other upstream kinds.
+See the [container fault guide](docs/CONTAINER_FAULTS.zh-CN.md) for prerequisites,
+version limits, verification and recovery checks.
 
-- Development guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- Open-source repository hygiene: [`docs/OPEN_SOURCE_CLEANUP.md`](docs/OPEN_SOURCE_CLEANUP.md)
-- Release process: [`docs/RELEASING.md`](docs/RELEASING.md)
+## Preview the scope
 
-## Quick Start
+Rendering a manifest is local. This example delays traffic from one Pod to
+one peer. The resource and both Pods are in the same test namespace.
 
 ```python
-from chaos_sdk import ChaosController, PodChaos, ChaosSelector
+import json
+from chaos_sdk import ChaosSelector, NetworkChaos, NetworkDirection
 
-selector = ChaosSelector.from_labels(
-    labels={"app": "web-server"},
-    namespaces=["default"]
+namespace = "chaos-lab"
+probe = ChaosSelector.from_pods(namespace, ["probe"])
+server = ChaosSelector.from_pods(namespace, ["server"])
+delay = NetworkChaos.create_delay(
+    selector=probe,
+    namespace=namespace,
+    target=server,
+    direction=NetworkDirection.TO,
+    latency="150ms",
+    jitter="0ms",
+    duration="30s",
 )
-
-chaos = PodChaos.pod_kill(selector=selector)
-
-with ChaosController() as controller:
-    controller.inject(chaos, wait=True)
-    # Your test logic here
-    # Auto cleanup on exit
+print(json.dumps(delay.to_crd(), indent=2))
 ```
 
-## Core Concepts
+- `namespace` sets where Kubernetes stores the experiment. It defaults to `default`.
+  The selector determines which Pods receive the fault. Set both explicitly.
+- A namespace-only selector covers the namespace. A label selector accepts
+  `ChaosSelector.from_labels({"app": "web"}, [namespace])`. Inspect the selected
+  Pods before running a fault. [Chaos Mesh ignores other filters when explicit
+  Pods are supplied](https://chaos-mesh.org/docs/define-chaos-experiment-scope/).
+- The source mode defaults to `one`. Use `mode="all"` to target every match or
+  `mode="fixed", value="2"` for a count. The percentage modes `fixed-percent`
+  and `random-max-percent` take an integer string from `"1"` to `"100"`.
+- Network peers default to `target_mode="all"`. For a subset, set
+  `target_mode="fixed", target_value="1"`. Check that the peer selector resolves
+  to the intended Pods. An empty or stale peer set can give unexpected traffic rules.
 
-### Selectors
+## Check admission and inject
 
-Target pods by labels or specific names:
+Use an isolated cluster with [Chaos Mesh installed](https://chaos-mesh.org/docs/production-installation-using-helm/).
+The integration suite exercises the 2.8.x CRDs. Set `LAB_KUBECONFIG` to the
+dedicated cluster's kubeconfig. Continue with the `delay` object from above.
 
 ```python
-# Label-based
-selector = ChaosSelector.from_labels(
-    labels={"app": "web", "tier": "frontend"},
-    namespaces=["default"]
+import os
+from chaos_sdk import ChaosController, ChaosSettings
+
+settings = ChaosSettings(
+    kubeconfig_path=os.environ["LAB_KUBECONFIG"],
+    request_timeout=5,
+    poll_interval=0.5,
+    wait_timeout=20,
 )
 
-# Pod-specific
-selector = ChaosSelector.from_pods(
-    namespace="default",
-    pod_names=["nginx-7d8b6", "nginx-9f3a2"]
-)
+with ChaosController(settings=settings) as controller:
+    admitted = controller.manager.dry_run(delay)
+    print(admitted["spec"])
 ```
 
-### Chaos Modes
+[Server-side dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run)
+runs admission without storing the experiment. It requires create permission.
+It cannot confirm Pod selection or a change in application behavior.
+
+The following block **injects a real fault**. Check application behavior during
+the block and again after cleanup.
 
 ```python
-from chaos_sdk import ChaosMode
-
-PodChaos(..., mode=ChaosMode.ONE)           # One random target
-PodChaos(..., mode=ChaosMode.ALL)           # All targets
-PodChaos(..., mode=ChaosMode.FIXED, value="3")         # Exact count
-PodChaos(..., mode=ChaosMode.FIXED_PERCENT, value="50") # Percentage
+with ChaosController(settings=settings) as controller:
+    controller.inject(delay)
+    # Measure traffic from probe to server, and to an unaffected peer.
 ```
 
-## PodChaos
+`inject()` waits for Chaos Mesh to report `AllInjected`. To also require evidence
+from the workload, pass `verify_effect` a zero-argument function that returns
+`True` only when the intended effect is visible. Use short timeouts in that
+function. The [operations guide](docs/OPERATIONS.md) shows an HTTP example.
+With `wait=False`, call
+`controller.manager.wait_for_injection(delay, timeout=20)` when ready.
+`controller.remove(delay)` lifts a fault early. Context exit attempts remaining
+deletions in reverse order and checks each resource disappears.
+
+A process killed before cleanup cannot run the context manager. Set a finite
+`duration` on ongoing faults and monitor the experiment from outside the runner.
+If a named create is interrupted by Ctrl+C or `SystemExit`, context exit can
+use the original request ID to check ownership before cleanup.
+Deleting a one-shot kill cannot restore a deleted Pod. A workload controller
+must replace it. See [operations and failure handling](docs/OPERATIONS.md).
+
+## Experiment factories
+
+The following calls only build models, using the selectors from the preview.
 
 ```python
-from chaos_sdk import PodChaos, ChaosSelector
+from chaos_sdk import HTTPChaos, HTTPChaosTarget, HTTPReplaceActions, PodChaos
+from chaos_sdk import NetworkDelayParams, NetworkLossParams
 
-selector = ChaosSelector.from_labels({"app": "web"})
+PodChaos.pod_failure(server, namespace=namespace, duration="30s")
+PodChaos.pod_kill(server, namespace=namespace, grace_period=5)
+PodChaos.container_kill(server, ["nginx"], namespace=namespace)
 
-# Kill pods
-PodChaos.pod_kill(selector=selector, grace_period=10)
-
-# Make pods unavailable
-PodChaos.pod_failure(selector=selector, duration="5m")
-
-# Kill specific containers
-PodChaos.container_kill(selector=selector, container_names=["sidecar"])
-```
-
-## NetworkChaos
-
-```python
-from chaos_sdk import NetworkChaos, ChaosSelector, NetworkDirection
-
-selector = ChaosSelector.from_labels({"app": "api"})
-
-# Add latency
-NetworkChaos.create_delay(
-    selector=selector,
-    latency="100ms",
-    jitter="10ms",
-    duration="30s"
-)
-
-# Packet loss
-NetworkChaos.create_loss(
-    selector=selector,
-    loss="20",  # 20%
-    correlation="50"
-)
-
-# Network partition
 NetworkChaos.create_partition(
-    selector=ChaosSelector.from_labels({"tier": "frontend"}),
-    target=ChaosSelector.from_labels({"tier": "backend"}),
-    direction=NetworkDirection.TO
+    probe, target=server, direction="both", namespace=namespace, duration="30s"
+)
+NetworkChaos.create_loss(
+    probe, loss="10", external_targets=["192.0.2.1"], namespace=namespace, duration="20s"
+)
+NetworkChaos.create_netem(
+    probe, target=server, namespace=namespace, duration="20s",
+    delay=NetworkDelayParams(latency="100ms"),
+    loss=NetworkLossParams(loss="2.5"),
+)
+NetworkChaos.create_bandwidth(
+    probe, rate="1mbps", limit=1000, buffer=10000, namespace=namespace, duration="30s"
 )
 
-# Bandwidth limit
-NetworkChaos.create_bandwidth(
-    selector=selector,
-    rate="1mbps",
-    limit="1000",
-    buffer="10000"
+HTTPChaos.create_abort(server, port=80, namespace=namespace, duration="20s")
+HTTPChaos.create_delay(server, port=80, delay="500ms", namespace=namespace)
+HTTPChaos.create_replace(
+    server, port=80, namespace=namespace, target=HTTPChaosTarget.RESPONSE,
+    replace=HTTPReplaceActions(code=503, body="Service temporarily unavailable"),
 )
 ```
 
-## HTTPChaos
+For external-only partitions, omit `target` and supply a nonempty `external_targets`
+list. For packet reordering, provide `NetworkReorderParams` inside
+`NetworkDelayParams`. HTTP replacement bodies accept bytes or plain text.
+
+### File I/O, pressure, DNS, clocks, JVM and block devices
+
+These examples render locally. Choose a single experiment and review the target,
+container, duration and [prerequisites](docs/CONTAINER_FAULTS.zh-CN.md) before admission.
 
 ```python
 from chaos_sdk import (
-    HTTPChaos,
-    HTTPChaosTarget,
-    HTTPReplaceActions,
-    ChaosSelector,
+    BlockChaos, DNSChaos, IOChaos, IOMethod, JVMChaos, StressChaos, TimeChaos,
 )
 
-selector = ChaosSelector.from_labels({"app": "gateway"}, namespaces=["default"])
-
-# Abort requests on port 8080
-HTTPChaos.create_abort(
-    selector=selector,
-    target=HTTPChaosTarget.REQUEST,
-    port=8080,
-    duration="30s",
+scope = dict(selector=probe, namespace=namespace, container_names=["app"], duration="30s")
+io_delay = IOChaos.create_latency(
+    volume_path="/data", path="/data/probe", methods=[IOMethod.READ],
+    delay="150ms", percent=100, **scope
 )
-
-# Delay requests
-HTTPChaos.create_delay(
-    selector=selector,
-    target=HTTPChaosTarget.REQUEST,
-    port=8080,
-    delay="500ms",
-    duration="1m",
-)
-
-# Replace response status code/body
-HTTPChaos.create_replace(
-    selector=selector,
-    target=HTTPChaosTarget.RESPONSE,
-    port=8080,
-    replace=HTTPReplaceActions(code=503, body="Service temporarily unavailable"),
-    duration="30s",
-)
+cpu = StressChaos.create_cpu(workers=1, load=25, **scope)
+dns = DNSChaos.create_error(patterns=["backend.chaos-lab.svc.cluster.local"], **scope)
+clock = TimeChaos.create_offset(time_offset="-30s", **scope)
+jvm = JVMChaos.create_latency(class_name="JvmProbe", method="target", latency=250, **scope)
+block = BlockChaos.create_delay(volume_name="scratch", latency="50ms", **scope)
+print(io_delay.to_crd()["spec"])
 ```
 
-## Pytest Integration
+- These six models default to 30 seconds. Specify the container explicitly on a
+  multi-container Pod. DNS can affect other containers sharing the same Pod network.
+- Use structured CPU and memory stressors. Some 2.8 controllers acknowledge raw
+  stress-ng input with no running worker. The SDK checks instance IDs and rejects
+  that outcome during the injection wait. Memory growth time requires 2.8.9+
+  and triggers an additional server-side dry-run before creation.
+- Use disposable files for IOChaos. A write mistake can permanently alter data.
+  A BlockChaos volume name selects an underlying device. Use a dedicated test
+  device and verify its scheduler after removal. Never target a shared or root disk.
+
+## Use an existing Kubernetes client
+
+A runner that has already discovered the target Pods can reuse the authenticated
+`ApiClient`. The caller retains ownership of that client and its transport settings.
 
 ```python
-import pytest
-from chaos_sdk import ChaosController, PodChaos, ChaosSelector
+from kubernetes import config
+from chaos_sdk import ChaosClient
 
-@pytest.fixture
-def chaos_controller():
-    with ChaosController() as controller:
-        yield controller
-
-def test_pod_resilience(chaos_controller):
-    chaos = PodChaos.pod_kill(
-        selector=ChaosSelector.from_labels({"app": "web"})
-    )
-    chaos_controller.inject(chaos, wait=True)
-    assert check_service_healthy()
+with config.new_client_from_config(
+    config_file=os.environ["LAB_KUBECONFIG"], persist_config=False
+) as api:
+    with ChaosController(client=ChaosClient(api_client=api)) as controller:
+        controller.manager.dry_run(delay)
 ```
 
-## Configuration
+An explicit kubeconfig takes precedence over in-cluster discovery. With no explicit
+credentials, the SDK tries in-cluster configuration and then the default kubeconfig.
+For parallel tests, use one controller and one immutable `ChaosSettings` per scope.
+`ChaosConfig.get_instance().update(...)` sets process defaults for future clients.
 
-```python
-from chaos_sdk import ChaosConfig
+## Examples and tests
 
-config = ChaosConfig.get_instance()
-config.update(
-    retry_max_attempts=5,
-    poll_interval=3.0,
-    wait_timeout=120
-)
-```
-
-## Error Handling
-
-```python
-from chaos_sdk.exceptions import (
-    ChaosMeshSDKError,           # Base exception
-    ChaosMeshConnectionError,    # K8s API unreachable
-    ExperimentAlreadyExistsError,
-    ChaosResourceNotFoundError,
-    ExperimentTimeoutError,
-)
-
-try:
-    controller.inject(chaos)
-except ExperimentAlreadyExistsError:
-    print("Experiment already exists")
-except ChaosMeshConnectionError:
-    print("Cannot connect to Kubernetes")
-```
-
-## Examples
-
-See [`examples/`](examples/) for complete examples:
+The first three scripts print JSON by default. Pass `--kubeconfig PATH` to check
+admission. Add `--apply` only for an intended fault on the named test Pod.
 
 ```bash
-python examples/pod_kill_example.py
+python examples/pod_kill_example.py --namespace chaos-lab --pod web-0
 python examples/network_delay_example.py
 python examples/http_abort_example.py
-pytest examples/pytest_integration.py -v
+python examples/container_faults.py
+python -m pytest examples/pytest_integration.py -q
+python scripts/publish.py check
 ```
 
-## License
-
-Apache-2.0 - See [LICENSE](LICENSE)
+[Contributing and integration tests](CONTRIBUTING.md) ·
+[Changelog](CHANGELOG.md) · [Release process](docs/RELEASING.md) ·
+[Apache-2.0 license](LICENSE)

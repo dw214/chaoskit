@@ -5,6 +5,7 @@ from enum import Enum
 
 class ChaosMode(str, Enum):
     """Chaos experiment target selection mode."""
+
     ONE = "one"
     ALL = "all"
     FIXED = "fixed"
@@ -14,6 +15,7 @@ class ChaosMode(str, Enum):
 
 class PodChaosAction(str, Enum):
     """Pod-level chaos experiment actions."""
+
     POD_FAILURE = "pod-failure"
     POD_KILL = "pod-kill"
     CONTAINER_KILL = "container-kill"
@@ -21,6 +23,8 @@ class PodChaosAction(str, Enum):
 
 class NetworkChaosAction(str, Enum):
     """Network-level chaos experiment actions."""
+
+    NETEM = "netem"
     DELAY = "delay"
     LOSS = "loss"
     DUPLICATE = "duplicate"
@@ -32,11 +36,14 @@ class NetworkChaosAction(str, Enum):
 
 class NetworkDirection(str, Enum):
     """Network traffic direction."""
+
     TO = "to"
     FROM = "from"
     BOTH = "both"
 
 
+# User-facing experiment kinds in the upstream 2.8 series. This is a discovery
+# list, independent of the SDK's typed models and its restricted cleanup scope.
 CHAOS_KINDS = [
     "PodChaos",
     "NetworkChaos",
@@ -49,4 +56,7 @@ CHAOS_KINDS = [
     "JVMChaos",
     "AWSChaos",
     "GCPChaos",
+    "AzureChaos",
+    "BlockChaos",
+    "PhysicalMachineChaos",
 ]
